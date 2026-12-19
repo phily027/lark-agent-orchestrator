@@ -1,0 +1,20 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.log
+
+# Local secrets & runtime state (safety net)
+.env
+.env.*
+runtime/
+secrets/
+*.pem
+*.key
+*.dpapi
+*.dump
+auth.json
+mcp_config.json
+config.json
+!examples/config.example.json
