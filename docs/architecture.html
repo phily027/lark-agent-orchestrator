@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lark Agent Orchestrator — Five-Layer Architecture</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1440px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+    .header { padding: 18px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #059669; }
+    h1 { margin: 6px 0 4px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+    .sub { margin: 0; font-size: 13px; color: #475569; }
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(105px, 1fr)); gap: 8px; }
+    .kpi { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; }
+    .kpi-l { font-size: 12px; color: #64748b; }
+    .kpi-v { font-size: 14px; font-weight: 600; color: #0f172a; margin-top: 2px; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tab { padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; cursor: pointer; transition: all .15s; }
+    .tab:hover { background: #f1f5f9; }
+    .tab.active { background: #2563eb; border-color: #2563eb; color: #ffffff; }
+    .caption { font-size: 12px; color: #475569; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+    @media (max-width: 1120px) { .grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .canvas-head { padding: 9px 16px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; border-radius: 12px 12px 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; color: #475569; }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+    .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+    .line-s { width: 18px; height: 2px; display: inline-block; }
+    .svg-box { overflow-x: auto; padding: 12px; }
+    svg { width: 100%; min-width: 900px; height: auto; display: block; user-select: none; }
+    .flow-edge { transition: opacity .22s ease, stroke-width .22s ease; }
+    .flow-edge.dimmed { opacity: 0.14; }
+    .flow-edge.active-dash { stroke-dasharray: 6 5; animation: dashFlow 1.2s linear infinite; }
+    @keyframes dashFlow { to { stroke-dashoffset: -22; } }
+    .flow-label { transition: opacity .22s ease; }
+    .flow-label.dimmed { opacity: 0.12; }
+    .arch-node { cursor: pointer; transition: opacity .22s ease; }
+    .arch-node.dimmed { opacity: 0.24; }
+    .arch-node rect.node-box { transition: stroke .18s ease, stroke-width .18s ease; }
+    .arch-node:hover rect.node-box { stroke-width: 2.3; }
+    .arch-node.selected rect.node-box { stroke: #2563eb !important; stroke-width: 2.8 !important; }
+    .insp { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .insp-head { padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; }
+    .insp-badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #e2e8f0; color: #1e293b; margin-bottom: 6px; }
+    .insp h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .insp p { margin: 0; font-size: 13px; line-height: 1.6; color: #475569; }
+    .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
+    .box-l { font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 4px; }
+    .box-v { font-size: 12px; color: #0f172a; line-height: 1.5; word-break: break-word; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .bkt { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: #475569; }
+    .bkt-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+    .foot-note { padding-top: 10px; border-top: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="card header">
+      <div>
+        <span class="badge"><span class="dot"></span>Reference Architecture · v2.0</span>
+        <h1>Lark Agent Orchestrator 五层参考架构</h1>
+        <p class="sub">双 Bot 读写分轨 · 五服务守护编排 · 全量对抗审核与免费档顶替 · 证据核实早晚报 · 纯传输层 Card 2.0 · A 桶灾备</p>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="kpi-l">OS 守护服务</div><div class="kpi-v">5 个解耦角色</div></div>
+        <div class="kpi"><div class="kpi-l">IM 入口</div><div class="kpi-v">指挥 + 只读</div></div>
+        <div class="kpi"><div class="kpi-l">对抗审核</div><div class="kpi-v">全量双视角</div></div>
+        <div class="kpi"><div class="kpi-l">隐私边界</div><div class="kpi-v">零凭据示例</div></div>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="tabs" id="flow-tabs">
+        <button data-flow="all" class="tab active">全部架构</button>
+        <button data-flow="dispatch" class="tab">派活与对抗审链</button>
+        <button data-flow="digest" class="tab">证据核实早晚报链</button>
+        <button data-flow="ops" class="tab">自愈与灾备链</button>
+      </div>
+      <div id="flow-caption" class="caption">点击任意节点查看设计职责、隔离边界与关键不变量。</div>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <div class="canvas-head">
+          <div class="legend">
+            <span class="leg-item"><span class="line-s" style="background:#2563eb;"></span>主控制 / 执行流</span>
+            <span class="leg-item"><span class="line-s" style="background:#059669;"></span>早晚报 / 卡片回写</span>
+            <span class="leg-item"><span class="line-s" style="background:#d97706;"></span>容错 / 运维 / 灾备</span>
+            <span class="leg-item"><span class="line-s" style="border-top:2px dashed #64748b;height:0;"></span>可选 / 按需 / 只读</span>
+          </div>
+          <span class="mono">1160 × 816 blueprint</span>
+        </div>
+        <div class="svg-box">
+          <svg viewBox="0 -26 1160 816" role="img" aria-label="Lark Agent Orchestrator Five-Layer Architecture">
+            <defs>
+              <pattern id="dot-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                <circle cx="1.5" cy="1.5" r="1" fill="#cbd5e1" opacity="0.65" />
+              </pattern>
+              <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#2563eb" />
+              </marker>
+              <marker id="arrow-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#059669" />
+              </marker>
+              <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#d97706" />
+              </marker>
+              <marker id="arrow-gray" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#64748b" />
+              </marker>
+            </defs>
+
+            <rect x="0" y="-26" width="1160" height="816" rx="10" fill="url(#dot-grid)" />
+
+            <!-- Swimlanes -->
+            <g>
+              <rect x="14" y="16" width="1084" height="118" rx="12" fill="#f1f5f9" stroke="#cbd5e1" fill-opacity="0.9" />
+              <rect x="14" y="16" width="6" height="118" rx="3" fill="#2563eb" />
+              <text x="32" y="48" fill="#2563eb" font-size="12" font-weight="600">LAYER 01</text>
+              <text x="32" y="70" fill="#0f172a" font-size="14" font-weight="600">双 Bot 读写分轨</text>
+              <text x="32" y="90" fill="#475569" font-size="12">Lark / Feishu 入口</text>
+              <text x="32" y="108" fill="#475569" font-size="12">身份校验 · 零串线</text>
+              <line x1="158" y1="28" x2="158" y2="122" stroke="#cbd5e1" />
+            </g>
+            <g>
+              <rect x="14" y="168" width="1084" height="122" rx="12" fill="#f1f5f9" stroke="#cbd5e1" fill-opacity="0.9" />
+              <rect x="14" y="168" width="6" height="122" rx="3" fill="#0284c7" />
+              <text x="32" y="200" fill="#0284c7" font-size="12" font-weight="600">LAYER 02</text>
+              <text x="32" y="222" fill="#0f172a" font-size="14" font-weight="600">五服务守护编排</text>
+              <text x="32" y="242" fill="#475569" font-size="12">OS 服务常驻</text>
+              <text x="32" y="260" fill="#475569" font-size="12">故障自启 · 租约防重</text>
+              <line x1="158" y1="180" x2="158" y2="278" stroke="#cbd5e1" />
+            </g>
+            <g>
+              <rect x="14" y="324" width="1084" height="136" rx="12" fill="#f1f5f9" stroke="#cbd5e1" fill-opacity="0.9" />
+              <rect x="14" y="324" width="6" height="136" rx="3" fill="#7c3aed" />
+              <text x="32" y="362" fill="#7c3aed" font-size="12" font-weight="600">LAYER 03</text>
+              <text x="32" y="384" fill="#0f172a" font-size="14" font-weight="600">多模型执行层</text>
+              <text x="32" y="404" fill="#475569" font-size="12">跨家族对抗审</text>
+              <text x="32" y="422" fill="#475569" font-size="12">额度自动顶替</text>
+              <line x1="158" y1="336" x2="158" y2="448" stroke="#cbd5e1" />
+            </g>
+            <g>
+              <rect x="14" y="494" width="1084" height="114" rx="12" fill="#f1f5f9" stroke="#cbd5e1" fill-opacity="0.9" />
+              <rect x="14" y="494" width="6" height="114" rx="3" fill="#0891b2" />
+              <text x="32" y="526" fill="#0891b2" font-size="12" font-weight="600">LAYER 04</text>
+              <text x="32" y="548" fill="#0f172a" font-size="14" font-weight="600">权威状态与围栏</text>
+              <text x="32" y="568" fill="#475569" font-size="12">Relational DB</text>
+              <text x="32" y="586" fill="#475569" font-size="12">唯一真源 · 幂等键</text>
+              <line x1="158" y1="506" x2="158" y2="596" stroke="#cbd5e1" />
+            </g>
+            <g>
+              <rect x="14" y="642" width="1084" height="122" rx="12" fill="#f1f5f9" stroke="#cbd5e1" fill-opacity="0.9" />
+              <rect x="14" y="642" width="6" height="122" rx="3" fill="#ea580c" />
+              <text x="32" y="676" fill="#ea580c" font-size="12" font-weight="600">LAYER 05</text>
+              <text x="32" y="698" fill="#0f172a" font-size="14" font-weight="600">自愈 · 灾备 · 治理</text>
+              <text x="32" y="718" fill="#475569" font-size="12">零凭据纯度门禁</text>
+              <text x="32" y="736" fill="#475569" font-size="12">异盘镜像 · 保守 GC</text>
+              <line x1="158" y1="654" x2="158" y2="752" stroke="#cbd5e1" />
+            </g>
+
+            <!-- Right Express Bus -->
+            <rect x="1106" y="-16" width="42" height="780" rx="10" fill="#f1f5f9" stroke="#cbd5e1" fill-opacity="0.72" stroke-dasharray="4 4" />
+            <text x="1127" y="405" fill="#64748b" font-size="12" text-anchor="middle" transform="rotate(90 1127 405)">Card 2.0 出站投递与回读总线</text>
+
+            <!-- Edges -->
+            <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path class="flow-edge" data-flows="dispatch" d="M 278 118 L 278 150 L 258 150 L 258 188" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow-blue)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 970 118 L 970 144 L 296 144 L 296 188" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow-gray)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 744 118 L 744 152 L 444 152 L 444 188" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow-gray)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 342 229 L 538 229" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)" />
+              <path class="flow-edge" data-flows="ops" d="M 520 260 L 526 260 L 526 242 L 538 242" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#arrow-gray)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 624 270 L 624 308 L 266 308 L 266 346" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow-blue)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 710 229 L 728 229" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow-blue)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 776 270 L 776 308 L 456 308 L 456 346" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow-blue)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 814 270 L 814 314 L 640 314 L 640 346" stroke="#d97706" stroke-width="1.7" marker-end="url(#arrow-amber)" />
+              <path class="flow-edge" data-flows="dispatch ops" d="M 852 270 L 852 308 L 998 308 L 998 346" stroke="#d97706" stroke-width="1.7" marker-end="url(#arrow-amber)" />
+              <path class="flow-edge" data-flows="ops" d="M 350 400 L 372 400" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arrow-amber)" />
+              <path class="flow-edge" data-flows="ops" d="M 720 400 L 912 400" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arrow-amber)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 174 252 L 166 252 L 166 553 L 174 553" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 266 438 L 266 516" stroke="#2563eb" stroke-width="1.7" marker-end="url(#arrow-blue)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 456 438 L 456 516" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)" />
+              <path class="flow-edge" data-flows="digest" d="M 624 516 L 624 478 L 818 478 L 818 438" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)" />
+              <path class="flow-edge" data-flows="digest" d="M 818 346 L 818 300 L 966 300 L 966 270" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)" />
+              <path class="flow-edge" data-flows="digest dispatch" d="M 1078 256 L 1090 256 L 1090 484 L 819 484 L 819 516" stroke="#059669" stroke-width="1.8" marker-end="url(#arrow-green)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 1078 244 L 1084 244 L 1084 476 L 998 476 L 998 516" stroke="#2563eb" stroke-width="1.4" marker-end="url(#arrow-blue)" />
+              <path class="flow-edge" data-flows="digest dispatch" d="M 1078 222 L 1118 222 L 1118 -8 L 514 -8 L 514 36" stroke="#059669" stroke-width="2.2" marker-end="url(#arrow-green)" />
+              <path class="flow-edge" data-flows="dispatch" d="M 514 -8 L 278 -8 L 278 36" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)" />
+              <path class="flow-edge" data-flows="ops" d="M 1078 264 L 1138 264 L 1138 626 L 266 626 L 266 664" stroke="#d97706" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+              <path class="flow-edge" data-flows="ops" d="M 456 590 L 456 664" stroke="#d97706" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+              <path class="flow-edge" data-flows="ops" d="M 540 714 L 560 714" stroke="#d97706" stroke-width="1.8" marker-end="url(#arrow-amber)" />
+              <path class="flow-edge" data-flows="ops" d="M 894 714 L 912 714" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arrow-gray)" />
+
+              <g class="flow-label" data-flows="dispatch">
+                <rect x="292" y="138" width="96" height="20" rx="10" fill="#ffffff" stroke="#cbd5e1" />
+                <text x="340" y="152" fill="#2563eb" font-size="12" font-weight="500" text-anchor="middle">指令入站</text>
+              </g>
+              <g class="flow-label" data-flows="digest">
+                <rect x="646" y="468" width="136" height="20" rx="10" fill="#ffffff" stroke="#059669" />
+                <text x="714" y="482" fill="#059669" font-size="12" font-weight="500" text-anchor="middle">DB 多维实时证据</text>
+              </g>
+              <g class="flow-label" data-flows="digest dispatch">
+                <rect x="826" y="294" width="114" height="20" rx="10" fill="#ffffff" stroke="#059669" />
+                <text x="883" y="308" fill="#059669" font-size="12" font-weight="500" text-anchor="middle">三栏判决结果</text>
+              </g>
+              <g class="flow-label" data-flows="digest dispatch">
+                <rect x="698" y="-18" width="166" height="20" rx="10" fill="#ffffff" stroke="#059669" />
+                <text x="781" y="-4" fill="#059669" font-size="12" font-weight="500" text-anchor="middle">纯传输层 Card 2.0 回写</text>
+              </g>
+              <g class="flow-label" data-flows="ops">
+                <rect x="380" y="616" width="152" height="20" rx="10" fill="#ffffff" stroke="#d97706" />
+                <text x="456" y="630" fill="#d97706" font-size="12" font-weight="500" text-anchor="middle">逻辑备份 · SHA-256</text>
+              </g>
+            </g>
+
+            <!-- Layer 1 -->
+            <g class="arch-node" data-id="bot-cmd" data-flows="dispatch" transform="translate(174,36)">
+              <rect class="node-box" width="208" height="82" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" />
+              <rect x="12" y="10" width="60" height="19" rx="9" fill="#dbeafe" />
+              <text x="42" y="24" fill="#1d4ed8" font-size="12" font-weight="600" text-anchor="middle">读写指挥</text>
+              <text x="12" y="49" fill="#0f172a" font-size="13" font-weight="600">Command Bot</text>
+              <text x="12" y="68" fill="#475569" font-size="12">派活 · 插话 · 流式卡 · 加急</text>
+            </g>
+            <g class="arch-node" data-id="bot-overview" data-flows="digest dispatch" transform="translate(404,36)">
+              <rect class="node-box" width="220" height="82" rx="10" fill="#ffffff" stroke="#059669" stroke-width="1.6" />
+              <rect x="12" y="10" width="72" height="19" rx="9" fill="#d1fae5" />
+              <text x="48" y="24" fill="#047857" font-size="12" font-weight="600" text-anchor="middle">只读总览</text>
+              <text x="12" y="49" fill="#0f172a" font-size="13" font-weight="600">Overview Bot</text>
+              <text x="12" y="68" fill="#475569" font-size="12">定时早晚报 · 正式交付件</text>
+            </g>
+            <g class="arch-node" data-id="bridge" data-flows="dispatch" transform="translate(646,36)">
+              <rect class="node-box" width="196" height="82" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3" />
+              <rect x="12" y="10" width="72" height="19" rx="9" fill="#e2e8f0" />
+              <text x="48" y="24" fill="#334155" font-size="12" font-weight="500" text-anchor="middle">只读桥接</text>
+              <text x="12" y="49" fill="#0f172a" font-size="13" font-weight="600">User Read Bridge</text>
+              <text x="12" y="68" fill="#475569" font-size="12">本人态读取文档与历史</text>
+            </g>
+            <g class="arch-node" data-id="context" data-flows="dispatch" transform="translate(864,36)">
+              <rect class="node-box" width="214" height="82" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3" />
+              <rect x="12" y="10" width="72" height="19" rx="9" fill="#e2e8f0" />
+              <text x="48" y="24" fill="#334155" font-size="12" font-weight="500" text-anchor="middle">被动背景</text>
+              <text x="12" y="49" fill="#0f172a" font-size="13" font-weight="600">其他授权聊天 / 群</text>
+              <text x="12" y="68" fill="#475569" font-size="12">仅作上下文 · 不自动建单</text>
+            </g>
+
+            <!-- Layer 2 -->
+            <g class="arch-node" data-id="collector" data-flows="dispatch" transform="translate(174,188)">
+              <rect class="node-box" width="168" height="82" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="1.5" />
+              <text x="12" y="26" fill="#0f172a" font-size="13" font-weight="600">collector</text>
+              <text x="12" y="47" fill="#475569" font-size="12">独立入站采集</text>
+              <text x="12" y="66" fill="#475569" font-size="12">缓冲 · 游标 · 补查</text>
+            </g>
+            <g class="arch-node" data-id="observer" data-flows="ops" transform="translate(358,188)">
+              <rect class="node-box" width="162" height="82" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3" />
+              <text x="12" y="26" fill="#0f172a" font-size="13" font-weight="600">observer</text>
+              <text x="12" y="47" fill="#475569" font-size="12">按需启用</text>
+              <text x="12" y="66" fill="#475569" font-size="12">会话语义变化感知</text>
+            </g>
+            <g class="arch-node" data-id="controller" data-flows="dispatch" transform="translate(538,188)">
+              <rect class="node-box" width="172" height="82" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.8" />
+              <text x="12" y="26" fill="#0f172a" font-size="13" font-weight="600">controller</text>
+              <text x="12" y="47" fill="#475569" font-size="12">单主会话 · 租约防重</text>
+              <text x="12" y="66" fill="#475569" font-size="12">拆解 · 记忆 · 裁定</text>
+            </g>
+            <g class="arch-node" data-id="runner" data-flows="dispatch" transform="translate(728,188)">
+              <rect class="node-box" width="168" height="82" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" />
+              <text x="12" y="26" fill="#0f172a" font-size="13" font-weight="600">runner</text>
+              <text x="12" y="47" fill="#475569" font-size="12">异步 Worker 池</text>
+              <text x="12" y="66" fill="#475569" font-size="12">cwd 串行 · 查询独立槽</text>
+            </g>
+            <g class="arch-node" data-id="supervisor" data-flows="digest dispatch ops" transform="translate(914,188)">
+              <rect class="node-box" width="164" height="82" rx="10" fill="#ffffff" stroke="#059669" stroke-width="1.8" />
+              <text x="12" y="26" fill="#0f172a" font-size="13" font-weight="600">supervisor</text>
+              <text x="12" y="47" fill="#475569" font-size="12">出站回读 · 定时早晚报</text>
+              <text x="12" y="66" fill="#475569" font-size="12">Card 2.0 升级 · 代重启</text>
+            </g>
+
+            <!-- Layer 3 -->
+            <g class="arch-node" data-id="m-main" data-flows="dispatch" transform="translate(174,346)">
+              <rect class="node-box" width="176" height="92" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="1.8" />
+              <rect x="12" y="10" width="62" height="19" rx="9" fill="#ede9fe" />
+              <text x="43" y="24" fill="#6d28d9" font-size="12" font-weight="600" text-anchor="middle">主脑</text>
+              <text x="12" y="48" fill="#0f172a" font-size="13" font-weight="600">Main Orchestrator</text>
+              <text x="12" y="67" fill="#475569" font-size="12">原生会话 · 超限自动续种</text>
+              <text x="12" y="83" fill="#475569" font-size="12">业务工具 + 调度工具</text>
+            </g>
+            <g class="arch-node" data-id="m-worker" data-flows="dispatch ops" transform="translate(372,346)">
+              <rect class="node-box" width="168" height="92" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.8" />
+              <rect x="12" y="10" width="90" height="19" rx="9" fill="#dbeafe" />
+              <text x="57" y="24" fill="#1d4ed8" font-size="12" font-weight="600" text-anchor="middle">Worker + 主审</text>
+              <text x="12" y="48" fill="#0f172a" font-size="13" font-weight="600">Primary CLI Pool</text>
+              <text x="12" y="67" fill="#475569" font-size="12">impl / test / review / query</text>
+              <text x="12" y="83" fill="#475569" font-size="12">独立会话 · 只认退出码</text>
+            </g>
+            <g class="arch-node" data-id="m-review2" data-flows="dispatch" transform="translate(560,346)">
+              <rect class="node-box" width="160" height="92" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.6" />
+              <rect x="12" y="10" width="76" height="19" rx="9" fill="#fef3c7" />
+              <text x="50" y="24" fill="#b45309" font-size="12" font-weight="600" text-anchor="middle">第二视角</text>
+              <text x="12" y="48" fill="#0f172a" font-size="13" font-weight="600">Adversarial Review</text>
+              <text x="12" y="67" fill="#475569" font-size="12">异构模型 · read-only</text>
+              <text x="12" y="83" fill="#475569" font-size="12">敏感排除 · 自动脱敏</text>
+            </g>
+            <g class="arch-node" data-id="m-digest" data-flows="digest" transform="translate(740,346)">
+              <rect class="node-box" width="154" height="92" rx="10" fill="#ffffff" stroke="#059669" stroke-width="1.8" />
+              <rect x="12" y="10" width="76" height="19" rx="9" fill="#d1fae5" />
+              <text x="50" y="24" fill="#047857" font-size="12" font-weight="600" text-anchor="middle">早晚报精炼</text>
+              <text x="12" y="48" fill="#0f172a" font-size="13" font-weight="600">Isolated Refiner</text>
+              <text x="12" y="67" fill="#475569" font-size="12">零 MCP 隔离 Home</text>
+              <text x="12" y="83" fill="#475569" font-size="12">证据核实三栏判决</text>
+            </g>
+            <g class="arch-node" data-id="m-fallback" data-flows="dispatch ops" transform="translate(912,346)">
+              <rect class="node-box" width="166" height="92" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.6" />
+              <rect x="12" y="10" width="76" height="19" rx="9" fill="#fef3c7" />
+              <text x="50" y="24" fill="#b45309" font-size="12" font-weight="600" text-anchor="middle">缺额顶替</text>
+              <text x="12" y="48" fill="#0f172a" font-size="13" font-weight="600">Free-Tier Fallback</text>
+              <text x="12" y="67" fill="#475569" font-size="12">无工具 · 无会话持久化</text>
+              <text x="12" y="83" fill="#475569" font-size="12">透明标记 fallback_used</text>
+            </g>
+
+            <!-- Layer 4 -->
+            <g class="arch-node" data-id="pg-inbox" data-flows="dispatch digest" transform="translate(174,516)">
+              <rect class="node-box" width="184" height="74" rx="10" fill="#ffffff" stroke="#0891b2" stroke-width="1.5" />
+              <text x="12" y="28" fill="#0f172a" font-size="13" font-weight="600" font-family="monospace">inbox / delegations</text>
+              <text x="12" y="51" fill="#475569" font-size="12">原话入站 · 委托生命周期</text>
+            </g>
+            <g class="arch-node" data-id="pg-jobs" data-flows="dispatch digest ops" transform="translate(374,516)">
+              <rect class="node-box" width="164" height="74" rx="10" fill="#ffffff" stroke="#0891b2" stroke-width="1.5" />
+              <text x="12" y="28" fill="#0f172a" font-size="13" font-weight="600" font-family="monospace">jobs / wakeups</text>
+              <text x="12" y="51" fill="#475569" font-size="12">任务租约 · 退避与回查点</text>
+            </g>
+            <g class="arch-node" data-id="pg-mem" data-flows="dispatch digest" transform="translate(554,516)">
+              <rect class="node-box" width="166" height="74" rx="10" fill="#ffffff" stroke="#0891b2" stroke-width="1.5" />
+              <text x="12" y="28" fill="#0f172a" font-size="13" font-weight="600" font-family="monospace">memories / commits</text>
+              <text x="12" y="51" fill="#475569" font-size="12">决策结论 · 承诺 · 证据</text>
+            </g>
+            <g class="arch-node" data-id="pg-journal" data-flows="digest dispatch" transform="translate(736,516)">
+              <rect class="node-box" width="166" height="74" rx="10" fill="#ffffff" stroke="#059669" stroke-width="1.6" />
+              <text x="12" y="28" fill="#0f172a" font-size="13" font-weight="600" font-family="monospace">output_journal</text>
+              <text x="12" y="51" fill="#475569" font-size="12">digest_queued 事务围栏</text>
+            </g>
+            <g class="arch-node" data-id="pg-streams" data-flows="dispatch" transform="translate(918,516)">
+              <rect class="node-box" width="160" height="74" rx="10" fill="#ffffff" stroke="#0891b2" stroke-width="1.5" />
+              <text x="12" y="28" fill="#0f172a" font-size="13" font-weight="600" font-family="monospace">reply_streams</text>
+              <text x="12" y="51" fill="#475569" font-size="12">单卡流式游标 · 外发收据</text>
+            </g>
+
+            <!-- Layer 5 -->
+            <g class="arch-node" data-id="ops-sentinel" data-flows="ops" transform="translate(174,664)">
+              <rect class="node-box" width="184" height="80" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.5" />
+              <text x="12" y="27" fill="#0f172a" font-size="13" font-weight="600">health_sentinel</text>
+              <text x="12" y="48" fill="#475569" font-size="12">磁盘 · 服务 · 登录 · 积压</text>
+              <text x="12" y="66" fill="#475569" font-size="12">异常代重启哨兵</text>
+            </g>
+            <g class="arch-node" data-id="ops-backup" data-flows="ops" transform="translate(374,664)">
+              <rect class="node-box" width="166" height="80" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.5" />
+              <text x="12" y="27" fill="#0f172a" font-size="13" font-weight="600">Logical Backup</text>
+              <text x="12" y="48" fill="#475569" font-size="12">数据库快照 + 档案清单</text>
+              <text x="12" y="66" fill="#475569" font-size="12">自动触发异盘同步</text>
+            </g>
+            <g class="arch-node" data-id="ops-dr" data-flows="ops" transform="translate(560,664)">
+              <rect class="node-box" width="166" height="80" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.5" />
+              <text x="12" y="27" fill="#0f172a" font-size="13" font-weight="600">DR Mirror (A-Bucket)</text>
+              <text x="12" y="48" fill="#475569" font-size="12">异盘镜像 + SHA-256</text>
+              <text x="12" y="66" fill="#475569" font-size="12">零凭据门禁 · 缩水熔断</text>
+            </g>
+            <g class="arch-node" data-id="ops-gc" data-flows="ops" transform="translate(744,664)">
+              <rect class="node-box" width="150" height="80" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="1.4" />
+              <text x="12" y="27" fill="#0f172a" font-size="13" font-weight="600">Conservative GC</text>
+              <text x="12" y="48" fill="#475569" font-size="12">默认演练 · 按需 apply</text>
+              <text x="12" y="66" fill="#475569" font-size="12">硬保护工作区与凭据</text>
+            </g>
+            <g class="arch-node" data-id="ops-release" data-flows="ops" transform="translate(912,664)">
+              <rect class="node-box" width="166" height="80" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3" />
+              <text x="12" y="27" fill="#0f172a" font-size="13" font-weight="600">Allowlist Packager</text>
+              <text x="12" y="48" fill="#475569" font-size="12">白名单构建 + 清单校验</text>
+              <text x="12" y="66" fill="#475569" font-size="12">零隐私泄漏门禁</text>
+            </g>
+          </svg>
+        </div>
+      </section>
+
+      <aside class="card insp">
+        <div class="insp-head">
+          <span id="insp-badge" class="insp-badge">总览说明</span>
+          <h2 id="insp-title">Lark Agent Orchestrator</h2>
+        </div>
+        <p id="insp-desc">通过五层解耦设计，解决单一 Bot 消息堆积、早晚报误报旧账、单模型盲区/缺额卡死，以及提示词被迫兼顾排版的问题。</p>
+        <div class="box">
+          <div class="box-l">核心职责</div>
+          <div id="insp-role" class="box-v">双 Bot 读写分轨 · 全量双视角对抗审核 · 证据核实早晚报 · 纯传输层 Card 2.0 渲染</div>
+        </div>
+        <div class="box">
+          <div class="box-l">隔离与不变量</div>
+          <div id="insp-guard" class="box-v">明确委托门禁 · 数据库唯一真源 · 幂等事务围栏 · 零凭据公开边界</div>
+        </div>
+        <div class="foot-note">
+          <div class="box-l" style="margin:0;">早晚报三栏分流模型</div>
+          <div class="bkt"><span class="bkt-dot" style="background:#dc2626;"></span><span><strong>需拍板 / 阻塞</strong>：核实真需介入或未恢复缺额</span></div>
+          <div class="bkt"><span class="bkt-dot" style="background:#2563eb;"></span><span><strong>推进中</strong>：有活跃任务、已排唤醒或等外部反馈</span></div>
+          <div class="bkt"><span class="bkt-dot" style="background:#059669;"></span><span><strong>已结案 / 疑似过时</strong>：与主卡同源，杜绝幽灵旧账</span></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const INFO = {
+      'bot-cmd': ['LAYER 01', 'Command Bot（读写入口）', '专注自然语言派活、回合中插话、单卡流式回复与应用内加急提醒。', '高响应交互入口', '仅核验本人私聊或群内明确 @Bot 才能新建委托。'],
+      'bot-overview': ['LAYER 01', 'Overview Bot（只读出口）', '彻底隔离高频聊天噪音的只读信箱：定时推送 Card 2.0 证据核实早晚报与正式交付件。', '单向总览与交付', '不接指令，不污染主会话；受事务围栏防重。'],
+      'bridge': ['LAYER 01', 'User Read Bridge（可选）', '以用户本人只读身份读取文档或历史上下文，与后台 Bot 凭据物理隔离。', '只读上下文核验', '独立运行态，绝不用于替代 Bot 正式外发。'],
+      'context': ['LAYER 01', '其他授权聊天 / 群聊', '按需提供被动背景信息。默认关闭无关上下文采集以保持低噪声。', '被动背景源', '他人对话绝不自动触发新建委托或外部写入。'],
+      'collector': ['LAYER 02', 'collector（独立采集）', '持续拉取入站事件、游标修订与本地缓冲，幂等落库。', '事件入站', '不直接调模型；断网恢复自动续采。'],
+      'observer': ['LAYER 02', 'observer（按需观察）', '监听授权会话的语义变化并过滤进程/心跳抖动。', '低噪变化唤醒', '仅关联已有明确委托，不采集敏感终端正文。'],
+      'controller': ['LAYER 02', 'controller（单主会话）', '维护唯一逻辑主会话、记忆与承诺；决定自办排查还是派异步 Worker。', '调度与验收裁定', '超限自动归档旧 SID 并从数据库种子续种。'],
+      'runner': ['LAYER 02', 'runner（异步 Worker 池）', '按数据库租约拉取任务，在隔离 worktree 续用原会话并留存退出码与收据。', '可靠异步执行', '同 cwd 写任务串行，只读查询走独立并发槽。'],
+      'supervisor': ['LAYER 02', 'supervisor（守护与出站）', '出站发送与回读、纯传输层 Card 2.0 升级、早晚报调度、健康哨兵与代重启。', '出站与运维中枢', '外发结果未知先对账，绝不盲目重放。'],
+      'm-main': ['LAYER 03', 'Main Orchestrator', '原生会话挂载业务工具与调度工具，输出保持自然 Markdown，零排版提示词负担。', '理解、拆解与裁定', '撞额度保留断点并定时探测；仅真实响应后记接管。'],
+      'm-worker': ['LAYER 03', 'Primary CLI Pool', '承接 implement / test / review（主审核）/ query；主审核与实现、测试会话严格隔离。', '主干执行与主审核', '代码是否通过只认真实测试退出码。'],
+      'm-review2': ['LAYER 03', 'Adversarial Second Review', '异构模型家族的只读对抗审查：所有改代码任务必走，专找逻辑/并发/安全缺陷。', '消除同源盲区', '强制 read-only 沙箱、敏感文件排除与凭据脱敏。'],
+      'm-digest': ['LAYER 03', 'Isolated Digest Refiner', '运行在零 MCP 隔离环境中，基于 DB 多维实证统一判决全部未关闭委托。', '证据核实三栏分流', '无硬编码单号或人名正则；故障时退回规则兜底。'],
+      'm-fallback': ['LAYER 03', 'Free-Tier Fallback', '仅在第二视角命中额度耗尽时自动接管，以无工具、无持久化方式临时顶替。', '防缺额静默退化', '非额度故障不误降级；结果显式标记 fallback_used。'],
+      'pg-inbox': ['LAYER 04', 'inbox / delegations', '幂等保存入站消息与委托生命周期，并为早晚报提供近期负责人原话证据。', '委托真源', '未核验来源不可直接转为 active 委托。'],
+      'pg-jobs': ['LAYER 04', 'jobs / wakeups', '管理任务租约、最新执行结果及待触发回查点。', '队列与承诺保障', '承诺“稍后跟进”必须在同回合落库 wakeup。'],
+      'pg-mem': ['LAYER 04', 'memories / commitments', '版本化决策、承诺与证据，支撑跨会话连续记忆与早晚报销账判定。', '长期结构化记忆', '按游标按需检索，不无限堆砌进单次上下文。'],
+      'pg-journal': ['LAYER 04', 'output_journal', '记录出站与早晚报槽位的事务围栏标记，防止重启或并发重发。', '幂等围栏', '同一业务事实禁止换出口重复轰炸。'],
+      'pg-streams': ['LAYER 04', 'reply_streams / receipts', '追踪流式卡片增量游标、收尾 ACK 与外部副作用收据。', '可恢复外发', '只发布真实公开增量；未知结果留待回源对账。'],
+      'ops-sentinel': ['LAYER 05', 'health_sentinel', '监控磁盘、服务、登录态与队列积压，配合代重启哨兵实现自愈。', '运行健康护栏', '只监测与受控恢复，不擅自修改业务仓。'],
+      'ops-backup': ['LAYER 05', 'Logical Backup', '周期生成数据库逻辑快照、目录索引与关键文档归档。', '本地逻辑备份', '完成后自动尽力触发异盘灾备镜像。'],
+      'ops-dr': ['LAYER 05', 'DR Mirror (A-Bucket)', '把快照与关键记忆同步到异盘/同步目录，抵抗单盘故障。', '异盘灾备', '零凭据门禁 + 缩水熔断 + 逐文件 SHA-256 校验。'],
+      'ops-gc': ['LAYER 05', 'Conservative GC', '默认仅演练，清理过期日志与可再生缓存，维持磁盘健康水位。', '保守磁盘治理', '硬保护工作区、数据库、凭据与活跃日志。'],
+      'ops-release': ['LAYER 05', 'Allowlist Packager', '按白名单抽离公共模块与文档进行打包，阻断任何私人特征泄漏。', '干净分发', '生成全量哈希清单并在中文空格路径解压复核。']
+    };
+    const CAPTIONS = {
+      all: '点击任意节点查看设计职责、隔离边界与关键不变量。',
+      dispatch: '派活与对抗审链：Command Bot → collector → DB → controller → Worker（实现/测试/主审）+ 第二视角（缺额顶替）→ Card 2.0 回写。',
+      digest: '证据核实早晚报链：supervisor 定时触发 → DB 多维实时证据 → 零 MCP 隔离三栏判决 → 事务围栏 → Overview Bot。',
+      ops: '自愈与灾备链：health_sentinel / 缺额顶替 + 逻辑备份 → A 桶异盘镜像 + 保守 GC + 白名单打包。'
+    };
+    const tabs = document.querySelectorAll('.tab');
+    const edges = document.querySelectorAll('.flow-edge');
+    const labels = document.querySelectorAll('.flow-label');
+    const nodes = document.querySelectorAll('.arch-node');
+    tabs.forEach(btn => btn.addEventListener('click', () => {
+      const f = btn.dataset.flow;
+      tabs.forEach(b => b.classList.toggle('active', b === btn));
+      document.getElementById('flow-caption').textContent = CAPTIONS[f];
+      edges.forEach(e => { const ok = f === 'all' || e.dataset.flows.split(' ').includes(f); e.classList.toggle('dimmed', !ok); e.classList.toggle('active-dash', f !== 'all' && ok); });
+      labels.forEach(l => l.classList.toggle('dimmed', f !== 'all' && !l.dataset.flows.split(' ').includes(f)));
+      nodes.forEach(n => n.classList.toggle('dimmed', f !== 'all' && !n.dataset.flows.split(' ').includes(f)));
+    }));
+    nodes.forEach(n => n.addEventListener('click', () => {
+      const d = INFO[n.dataset.id]; if (!d) return;
+      nodes.forEach(x => x.classList.remove('selected')); n.classList.add('selected');
+      document.getElementById('insp-badge').textContent = d[0];
+      document.getElementById('insp-title').textContent = d[1];
+      document.getElementById('insp-desc').textContent = d[2];
+      document.getElementById('insp-role').textContent = d[3];
+      document.getElementById('insp-guard').textContent = d[4];
+    }));
+  </script>
+</body>
+</html>
