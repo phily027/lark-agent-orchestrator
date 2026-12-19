@@ -1,0 +1,97 @@
+{
+  "version": "2.0.0",
+  "note": "Sanitized architecture schema example only. Replace every placeholder with your own values.",
+  "lark": {
+    "platform": "lark_or_feishu",
+    "command_profile": "command-bot",
+    "output_profile": "overview-bot",
+    "profile_app_ids": {
+      "command-bot": "<COMMAND_BOT_APP_ID>",
+      "overview-bot": "<OVERVIEW_BOT_APP_ID>"
+    },
+    "owner_ids": {
+      "command-bot": "<OWNER_OPEN_ID_FOR_COMMAND_BOT>",
+      "overview-bot": "<OWNER_OPEN_ID_FOR_OVERVIEW_BOT>"
+    }
+  },
+  "collector": {
+    "context_collection": false
+  },
+  "observer": {
+    "enabled": false
+  },
+  "controller": {
+    "native_main": true,
+    "native_session_max_mb": 48,
+    "native_turn_timeout": 1800,
+    "quota_poll_seconds": 3600
+  },
+  "runner": {
+    "max_workers": 20,
+    "worker_concurrency": 8,
+    "readonly_workers": 1,
+    "lease_seconds": 45,
+    "poll_seconds": 2
+  },
+  "models": {
+    "main_orchestrator": {
+      "provider": "<PRIMARY_CLI_PROVIDER>",
+      "model": "<PRIMARY_REASONING_MODEL>",
+      "fallback_models": ["<PRIMARY_FALLBACK_MODEL>"]
+    },
+    "worker_default": {
+      "provider": "<PRIMARY_CLI_PROVIDER>",
+      "model": "<WORKER_DEFAULT_MODEL>",
+      "fallback_models": ["<WORKER_FALLBACK_1>", "<WORKER_FALLBACK_2>"]
+    },
+    "second_review": {
+      "provider": "<SECONDARY_CLI_PROVIDER>",
+      "model": "<SECONDARY_REVIEW_MODEL>",
+      "effort": "high",
+      "readonly": true,
+      "sandbox": "read-only",
+      "quota_fallback": {
+        "provider": "<FREE_TIER_PROVIDER>",
+        "model": "<FREE_TIER_MODEL>",
+        "tools_enabled": false,
+        "session_persistence": false
+      }
+    }
+  },
+  "digest": {
+    "enabled": true,
+    "format": "card",
+    "weekdays_only": false,
+    "tz_offset_hours": 8,
+    "catchup_minutes": 90,
+    "use_refiner": true,
+    "refiner_provider": "<ISOLATED_CLI_PROVIDER>",
+    "refiner_model": "<DIGEST_REFINER_MODEL>",
+    "refiner_isolated_no_mcp": true,
+    "refiner_timeout_seconds": 60,
+    "slots": [
+      { "name": "morning", "label": "早报", "time": "09:00", "lookback_hours": 16 },
+      { "name": "evening", "label": "晚报", "time": "20:30", "lookback_hours": 14 }
+    ]
+  },
+  "reply_stream": {
+    "enabled": true,
+    "styled_card": true,
+    "readback_retry_seconds": 30,
+    "render_timeout": 180
+  },
+  "supervisor": {
+    "styled_outbox_cards": true,
+    "followup_sweep_hours": 8,
+    "followup_sweep_interval": 600
+  },
+  "health_sentinel": {
+    "enabled": true,
+    "extra_paths": ["<DB_DATA_VOLUME>", "<SYSTEM_VOLUME>"]
+  },
+  "dr_mirror": {
+    "target_dir": "<OFF_DISK_OR_SYNC_BACKUP_DIR>",
+    "auto_after_backup": true,
+    "extra_a_bucket": ["<OPTIONAL_LONG_TERM_MEMORY_FILE>"]
+  }
+}
