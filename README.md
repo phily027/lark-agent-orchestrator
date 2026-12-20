@@ -28,7 +28,7 @@
 3. **全量双视角对抗审核**：所有改代码任务不分档位均经过「实现 → 测试 → 独立主审核 + 只读第二视角对抗审（主视角撞额度时自动降级免费档临时顶替）」。
 4. **证据核实早晚报**：先从权威数据库采集实时状态（时长、活跃任务、待唤醒点、近期用户原话、决策记录、配额恢复检测），再交给**零工具隔离的精炼模型**统一判决分栏，主卡与展开明细同源，彻底杜绝过时幽灵项。
 5. **纯传输层 Card 2.0 渲染**：主脑照常输出自然 Markdown（**零提示词改动**），由传输收尾层确定性地升级为飞书 Card 2.0（标题栏、原生表格、分割线、超长日志折叠），流式吐字期间保持单块不抖动。
-6. **权威状态 + 事务围栏 + 零凭据边界**：数据库是唯一真源；外发通知与早晚报受事务围栏幂等保护；所有凭据与业务代码隔离；运维自愈、保守磁盘 GC 与异盘灾备镜像闭环。
+6. **权威状态 + 双轨检索 + 跨平台隔离**：PostgreSQL 承担强一致主账本，SQLite FTS5 承担零依赖本地知识检索；引入 S/M/L 确定性风险门禁；支持 Windows（SCM + DPAPI + Job Object + `BelowNormal`）与 macOS（`launchd` + Keychain + POSIX 进程组 + `nice(+10)`）双平台运行。
 
 ---
 
@@ -55,13 +55,13 @@
   └─ 早晚报精炼（零 MCP 隔离会话 · 证据核实三栏判决）
                                 │
                                 ▼
-[Layer 04] 权威状态与事务围栏层（关系型数据库，唯一真源）
-  inbox / delegations · jobs / wakeups · memories / commitments
-  output_journal（幂等围栏） · reply_streams / receipts
+[Layer 04] 权威状态与双轨存储层（PostgreSQL 强一致主账本 + SQLite FTS5 本地知识检索）
+  PostgreSQL：inbox / delegations · jobs / wakeups · memories / commitments · output_journal · reply_streams
+  SQLite FTS5：kb_search（CJK 双字 + 英文标识符加权 + BM25 + WAL 增量同步，零外部依赖）
                                 │
                                 ▼
-[Layer 05] 运维自愈、灾备与分发层
-  health_sentinel · 逻辑备份 → A 桶异盘镜像（零凭据门禁 + 缩水熔断） · 保守磁盘 GC
+[Layer 05] 轻量门禁、运维自愈与双平台分发层（Windows & macOS）
+  diff_tier（S/M/L 风险分级） · health_sentinel · 异盘灾备镜像 · 6-CLI 每日自更 · Lark Hub Studio（Win/macOS）
 ```
 
 ---
@@ -77,7 +77,10 @@
 | [docs/card-2-transport-rendering.md](docs/card-2-transport-rendering.md) | 零提示词侵入的纯传输层 Card 2.0 渲染方案与 Schema 踩坑清单 |
 | [docs/security-and-dr.md](docs/security-and-dr.md) | 最小权限边界、秘密脱敏、保守磁盘 GC 与 A 桶异盘灾备 |
 | [docs/data-model.md](docs/data-model.md) | 权威数据库核心表职责与关键不变量（概念设计） |
+| [docs/lightweight-gates-and-sqlite-kb.md](docs/lightweight-gates-and-sqlite-kb.md) | **双轨存储（PG + SQLite FTS5）、S/M/L 门禁、Fast Tier 与 Windows/macOS 跨平台隔离** |
 | [examples/config.example.json](examples/config.example.json) | 完全脱敏的配置结构参考模板（纯占位符） |
+
+> 想要开箱即用的双平台安装器与托盘控制台？参考配套发布仓：[Lark Hub Studio（Windows & macOS）](https://github.com/phily027/lark-hub-studio)
 
 ---
 

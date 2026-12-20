@@ -1,5 +1,6 @@
 {
-  "version": "2.0.0",
+  "version": "2.1.0",
+  "platform": "windows_or_macos",
   "note": "Sanitized architecture schema example only. Replace every placeholder with your own values.",
   "lark": {
     "platform": "lark_or_feishu",
@@ -30,8 +31,15 @@
     "max_workers": 20,
     "worker_concurrency": 8,
     "readonly_workers": 1,
+    "worker_priority": "below_normal",
+    "diff_risk_gate": true,
     "lease_seconds": 45,
     "poll_seconds": 2
+  },
+  "kb_search": {
+    "engine": "sqlite_fts5",
+    "wal_mode": true,
+    "cjk_bigram": true
   },
   "models": {
     "main_orchestrator": {
@@ -48,6 +56,7 @@
       "provider": "<SECONDARY_CLI_PROVIDER>",
       "model": "<SECONDARY_REVIEW_MODEL>",
       "effort": "high",
+      "service_tier": "fast",
       "readonly": true,
       "sandbox": "read-only",
       "quota_fallback": {
@@ -82,6 +91,8 @@
   },
   "supervisor": {
     "styled_outbox_cards": true,
+    "allow_phone_sms_urgent": false,
+    "urgent_app_enabled": true,
     "followup_sweep_hours": 8,
     "followup_sweep_interval": 600
   },
